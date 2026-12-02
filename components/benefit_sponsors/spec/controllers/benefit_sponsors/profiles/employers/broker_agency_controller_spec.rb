@@ -335,6 +335,38 @@ module BenefitSponsors
         end
       end
 
+      context 'for terminating a broker whose plan design organization is invalid' do
+        let(:plan_design_organization) do
+          ::SponsoredBenefits::Organizations::PlanDesignOrganization.find_by_owner_and_sponsor(broker_agency_profile1.id, employer_profile.id)
+        end
+
+        before do
+          allow_any_instance_of(HbxStaffRole).to receive(:permission).and_return(double(modify_family: true))
+          employer_profile.hire_broker_agency(broker_agency_profile1)
+          # Mirrors legacy broker quoting records that no longer pass validation.
+          plan_design_organization.unset(:office_locations)
+          sign_in(user_with_hbx_staff_role)
+          get :terminate, params: {employer_profile_id: employer_profile.id, direct_terminate: 'true', broker_agency_id: broker_agency_profile1.id, termination_date: TimeKeeper.date_of_record.to_s}
+        end
+
+        it 'should not flash the contact customer service error' do
+          expect(flash[:error]).to be_blank
+        end
+
+        it 'should flash a message with the following text on sucessful broker termination' do
+          expect(flash[:notice]).to eq 'Broker terminated successfully.'
+        end
+
+        it 'should terminate the broker_agency' do
+          reloaded_sponsorship = ::BenefitSponsors::BenefitSponsorships::BenefitSponsorship.find(benefit_sponsorship.id)
+          expect(reloaded_sponsorship.active_broker_agency_account).to be_nil
+        end
+
+        it 'should end the broker relationship on the plan design organization' do
+          expect(plan_design_organization.reload.has_active_broker_relationship).to eq false
+        end
+      end
+
       context 'without permissions' do
         before do
           allow_any_instance_of(HbxStaffRole).to receive(:permission).and_return(double(modify_family: false))
