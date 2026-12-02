@@ -66,7 +66,17 @@ module SponsoredBenefits
           plan_design_organization.has_active_broker_relationship = false
           plan_design_organization.sic_code ||= employer.sic_code
           plan_design_organization.expire_proposals
-          plan_design_organization.save!
+          return if plan_design_organization.save
+
+          # Pre-existing, unrelated data problems on the broker's quoting record (missing office
+          # locations/sic code, or invalid embedded quote proposals) must not block an employer from
+          # terminating their broker. Persist the relationship change and log the record to be cleaned up.
+          Rails.logger.error do
+            "unassign_broker: plan design organization #{plan_design_organization.id} for broker agency " \
+              "#{broker_agency.id} and employer #{employer.id} is invalid " \
+              "(#{plan_design_organization.errors.full_messages.join('; ')}). Saving without validation."
+          end
+          plan_design_organization.save(validate: false)
         end
       end
 
