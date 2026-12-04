@@ -30,7 +30,6 @@ RUN apt-get update \
     && apt-get install -y \
       curl \
       fontconfig \
-      libcurl4-openssl-dev \
       libsodium23 \
       libxext6 \
       libxrender1 \
@@ -99,6 +98,7 @@ RUN apt-get update -qq \
     build-essential \
     git \
     libpq-dev \
+    libcurl4-openssl-dev \
     python3 \
     python-is-python3 \
   && apt-get clean \
