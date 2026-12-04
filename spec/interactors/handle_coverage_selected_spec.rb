@@ -50,6 +50,37 @@ describe HandleCoverageSelected do
       expect(hbx_enrollment).to receive(:update_attributes!).with({:published_to_bus_at => the_update_time})
       HandleCoverageSelected.call(context)
     end
+
+    context "when the policy creation publication raises" do
+      before(:each) do
+        allow(ActiveSupport::Notifications).to receive(:instrument).and_call_original
+        allow(ActiveSupport::Notifications).to receive(:instrument).with(
+          HbxEnrollment::ENROLLMENT_CREATED_EVENT_NAME,
+          {policy_id: the_hbx_id}
+        ).and_raise(Timeout::Error)
+        allow(Rails.logger).to receive(:error)
+      end
+
+      it "has a successful result" do
+        expect(HandleCoverageSelected.call(context).success?).to be_truthy
+      end
+
+      it "still notifies of ivl coverage selection for each enrollment member" do
+        expect(enrollment_member_1).to receive(:ivl_coverage_selected).with(no_args)
+        expect(enrollment_member_2).to receive(:ivl_coverage_selected).with(no_args)
+        HandleCoverageSelected.call(context)
+      end
+
+      it "does not record that the enrollment was transmitted to the bus" do
+        expect(hbx_enrollment).not_to receive(:update_attributes!)
+        HandleCoverageSelected.call(context)
+      end
+
+      it "logs that the publication was not confirmed" do
+        expect(Rails.logger).to receive(:error).with(/Policy-created publication was not confirmed for enrollment #{the_hbx_id}/)
+        HandleCoverageSelected.call(context)
+      end
+    end
   end
 
   describe "given a SHOP policy with multiple members" do
@@ -118,6 +149,31 @@ describe HandleCoverageSelected do
       it "records that the enrollment was transmitted to the bus" do
         expect(hbx_enrollment).to receive(:update_attributes!).with({:published_to_bus_at => the_update_time})
         HandleCoverageSelected.call(context)
+      end
+
+      context "when the policy creation publication raises" do
+        before(:each) do
+          allow(ActiveSupport::Notifications).to receive(:instrument).and_call_original
+          allow(ActiveSupport::Notifications).to receive(:instrument).with(
+            HbxEnrollment::ENROLLMENT_CREATED_EVENT_NAME,
+            {policy_id: the_hbx_id}
+          ).and_raise(Timeout::Error)
+          allow(Rails.logger).to receive(:error)
+        end
+
+        it "has a successful result" do
+          expect(HandleCoverageSelected.call(context).success?).to be_truthy
+        end
+
+        it "does not record that the enrollment was transmitted to the bus" do
+          expect(hbx_enrollment).not_to receive(:update_attributes!)
+          HandleCoverageSelected.call(context)
+        end
+
+        it "logs that the publication was not confirmed" do
+          expect(Rails.logger).to receive(:error).with(/Policy-created publication was not confirmed for enrollment #{the_hbx_id}/)
+          HandleCoverageSelected.call(context)
+        end
       end
     end
   end

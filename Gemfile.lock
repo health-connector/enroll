@@ -19,10 +19,10 @@ GIT
 
 GIT
   remote: https://github.com/ideacrew/acapi.git
-  revision: 5f66efaedbf86ce4d828a00a64929173749c5f81
-  branch: trunk
+  revision: ef8d79d22ea9a96bc933c58863eaa9c29d1156a8
+  tag: v1.7.0
   specs:
-    acapi (1.3.4)
+    acapi (1.7.0)
       activesupport (> 4.2.0)
       bunny (>= 1.7.0, < 3)
       sneakers
