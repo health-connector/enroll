@@ -526,8 +526,13 @@ class HbxEnrollment
 
     term_or_cancel_benefit_group_assignment
 
-    if should_transmit_update?
-      notify(ENROLLMENT_UPDATED_EVENT_NAME, {policy_id: self.hbx_id})
+    return unless should_transmit_update?
+
+    begin
+      notify(ENROLLMENT_UPDATED_EVENT_NAME, {policy_id: hbx_id})
+    rescue StandardError => e
+      # A failed publication is logged and swallowed so that the termination still completes.
+      Rails.logger.error("Policy-updated publication was not confirmed for enrollment #{hbx_id} during termination: #{e.class}: #{e.message}")
     end
   end
 

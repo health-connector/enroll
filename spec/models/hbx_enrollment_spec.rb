@@ -3630,4 +3630,85 @@ describe HbxEnrollment,"reinstate and change end date", type: :model, :dbclean =
       end
     end
   end
+
+end
+
+RSpec.describe HbxEnrollment, '#propogate_terminate', type: :model, dbclean: :after_each do
+  let!(:hbx_profile) { FactoryBot.create(:hbx_profile) }
+  let(:family) { FactoryBot.create(:individual_market_family) }
+  let(:hbx_enrollment) do
+    FactoryBot.create(:hbx_enrollment, :individual_unassisted, household: family.active_household, aasm_state: 'coverage_selected')
+  end
+  let(:terminated_on_date) { TimeKeeper.date_of_record.end_of_month }
+
+  before :each do
+    allow(ActiveSupport::Notifications).to receive(:instrument).and_call_original
+    allow(Rails.logger).to receive(:error)
+  end
+
+  context 'when the enrollment was never published to the bus' do
+    before :each do
+      hbx_enrollment.update_attributes!(published_to_bus_at: nil)
+    end
+
+    it 'does not notify of a policy update' do
+      expect(ActiveSupport::Notifications).not_to receive(:instrument).with(
+        HbxEnrollment::ENROLLMENT_UPDATED_EVENT_NAME,
+        {policy_id: hbx_enrollment.hbx_id}
+      )
+      hbx_enrollment.propogate_terminate(terminated_on_date)
+    end
+
+    it 'still assigns terminated_on' do
+      hbx_enrollment.propogate_terminate(terminated_on_date)
+      expect(hbx_enrollment.terminated_on).to eq(terminated_on_date)
+    end
+  end
+
+  context 'when the enrollment was previously published to the bus' do
+    before :each do
+      hbx_enrollment.update_attributes!(published_to_bus_at: TimeKeeper.datetime_of_record)
+    end
+
+    it 'notifies of a policy update' do
+      expect(ActiveSupport::Notifications).to receive(:instrument).with(
+        HbxEnrollment::ENROLLMENT_UPDATED_EVENT_NAME,
+        {policy_id: hbx_enrollment.hbx_id}
+      )
+      hbx_enrollment.propogate_terminate(terminated_on_date)
+    end
+
+    context 'and the publication raises' do
+      before :each do
+        allow(ActiveSupport::Notifications).to receive(:instrument).with(
+          HbxEnrollment::ENROLLMENT_UPDATED_EVENT_NAME,
+          {policy_id: hbx_enrollment.hbx_id}
+        ).and_raise(Timeout::Error)
+      end
+
+      it 'swallows the error and still assigns terminated_on' do
+        expect do
+          hbx_enrollment.propogate_terminate(terminated_on_date)
+        end.not_to raise_error
+        expect(hbx_enrollment.terminated_on).to eq(terminated_on_date)
+      end
+
+      it 'logs that the publication was not confirmed' do
+        expect(Rails.logger).to receive(:error).with(
+          /Policy-updated publication was not confirmed for enrollment #{hbx_enrollment.hbx_id} during termination/
+        )
+        hbx_enrollment.propogate_terminate(terminated_on_date)
+      end
+
+      it 'still persists the termination through the state machine' do
+        expect do
+          hbx_enrollment.terminate_coverage!(terminated_on_date)
+        end.not_to raise_error
+
+        hbx_enrollment.reload
+        expect(hbx_enrollment.aasm_state).to eq('coverage_terminated')
+        expect(hbx_enrollment.terminated_on).to eq(terminated_on_date)
+      end
+    end
+  end
 end

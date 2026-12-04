@@ -13,7 +13,7 @@ gem "transport_gateway",  path: "components/transport_gateway"
 gem "transport_profiles", path: "components/transport_profiles"
 
 gem 'aasm', '~> 4.8.0'
-gem 'acapi', git: "https://github.com/ideacrew/acapi.git", branch: 'trunk'
+gem 'acapi', git: "https://github.com/ideacrew/acapi.git", tag: 'v1.7.0'
 gem 'aws-sdk-s3', '~> 1.208'
 gem 'aws-sdk-core', '~> 3.3'
 gem 'bcrypt', '~> 3.1'
